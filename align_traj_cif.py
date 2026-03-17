@@ -320,17 +320,24 @@ def _save_processed_object(obj_name: str, output_path: str) -> None:
     print("[align_traj_cif] saved '{}'".format(output_path))
 
 
+def _get_molecular_object_names(min_states: int = 1) -> List[str]:
+    object_names = []
+    for name in cmd.get_object_list("all"):
+        if cmd.get_type(name) != "object:molecule":
+            continue
+        if cmd.count_states(name) < min_states:
+            continue
+        object_names.append(name)
+    return object_names
+
+
 def align_traj_cif(
     obj_name: str = "all",
     align_selection: str = "polymer.protein and name CA",
     representation: str = "sticks",
 ) -> None:
     if obj_name == "all":
-        object_names = [
-            name
-            for name in cmd.get_object_list("all")
-            if cmd.get_type(name) == "object:molecule"
-        ]
+        object_names = _get_molecular_object_names()
     else:
         object_names = [obj_name]
 
@@ -341,7 +348,29 @@ def align_traj_cif(
         process_object(name, align_selection=align_selection, representation=representation)
 
 
+def align_all_traj_cif(
+    align_selection: str = "polymer.protein and name CA",
+    representation: str = "sticks",
+) -> None:
+    object_names = _get_molecular_object_names(min_states=2)
+    if not object_names:
+        raise ValueError("No multi-state molecular trajectory objects available in the current PyMOL session.")
+
+    for name in object_names:
+        process_object(name, align_selection=align_selection, representation=representation)
+
+    print(
+        "[align_all_traj_cif] processed {} trajectory object(s): {}".format(
+            len(object_names), ", ".join(object_names)
+        )
+    )
+
+
 cmd.extend("align_traj_cif", align_traj_cif)
+cmd.extend("align_all_traj_cif", align_all_traj_cif)
+if hasattr(cmd, "auto_arg") and hasattr(cmd, "object_sc"):
+    # Complete the first argument against loaded object names instead of files.
+    cmd.auto_arg[0]["align_traj_cif"] = [cmd.object_sc, "object", ", "]
 
 
 def _parse_cli_args(argv: Sequence[str]) -> argparse.Namespace:
